@@ -70,6 +70,21 @@ button.review-mark[aria-pressed="true"] {
 }
 .row.is-important { box-shadow: inset 3px 0 #ad7b24; }
 .answer-area .detail { margin-bottom: 5px; }
+.written-answer, .written-key {
+  display: block;
+  width: 100%;
+  max-width: 42rem;
+  min-height: 5rem;
+  padding: 8px 10px;
+  border: 1px solid #90aca6;
+  border-radius: 9px;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.written-check { margin-top: 8px; }
+.written-model { display: block; margin-top: 6px; white-space: pre-line; color: var(--muted); }
+.history-table td { white-space: pre-line; }
 .choices { gap: 7px; }
 button.bubble {
   min-width: 44px;
@@ -174,7 +189,7 @@ button.bubble.has-order { position: relative; }
         </label>
       </form>
       <p id="count-status" class="hint" role="status"></p>
-      <p id="config-note" class="hint">各問題の番号、選択肢数、選ぶ数を設定し、正解のマークを選んでください。</p>
+      <p id="config-note" class="hint">問題ごとに「選択式」か「記述式」を選び、正解を設定してください。</p>
       <p id="storage-note" class="hint">章ごとの設定・回答・履歴は、このブラウザに保存されます。</p>
     </div>
     <div id="settings-rows" class="rows"></div>
@@ -365,34 +380,70 @@ function markButtons(question, field, onChange) {
   return group;
 }
 
+function hasAnswer(question) {
+  return question.written ? Boolean(question.textAnswer?.trim()) : question.answer.length > 0;
+}
+
+function isAnswered(question) {
+  return question.written ? hasAnswer(question) : question.answer.length === question.picks;
+}
+
+function hasKey(question) {
+  return question.written ? Boolean(question.textKey?.trim()) : question.key.length === question.picks;
+}
+
+function normalizeWritten(text) {
+  return text.normalize('NFKC').trim().toLowerCase()
+    .replace(/[〜～~–—−]/g, '-')
+    .replace(/[、，]/g, ',')
+    .replace(/\s*([,:-])\s*/g, '$1')
+    .replace(/\s+/g, ' ');
+}
+
 function isCorrect(question) {
-  if (question.key.length !== question.picks || question.answer.length !== question.picks) return false;
+  if (!hasKey(question) || !isAnswered(question)) return false;
+  if (question.written) return normalizeWritten(question.textAnswer) === normalizeWritten(question.textKey);
   if (question.ordered) return question.answer.every((value, index) => value === question.key[index]);
   return question.answer.every(value => question.key.includes(value));
 }
 
-function score(questions) {
+function score(questions, checkedOnly = false) {
   return {
-    answered: questions.filter(q => q.answer.length === q.picks).length,
-    withKey: questions.filter(q => q.key.length === q.picks).length,
-    correct: questions.filter(isCorrect).length,
+    answered: questions.filter(isAnswered).length,
+    withKey: questions.filter(hasKey).length,
+    correct: questions.filter(q => (!checkedOnly || !q.written || q.textChecked) && isCorrect(q)).length,
   };
 }
 
 function updateSummary() {
-  const { answered, withKey, correct } = score(chapter.questions);
+  const { answered, withKey, correct } = score(chapter.questions, true);
   byId('summary').replaceChildren(
     el('span', '', `回答済み ${answered} / ${chapter.questions.length} 問`),
     el('span', '', `正解 ${correct} 問`),
     el('span', '', `正解設定済み ${withKey} 問`),
   );
-  const hasMarks = chapter.questions.some(q => q.answer.length > 0);
+  const hasMarks = chapter.questions.some(hasAnswer);
   byId('record').disabled = !hasMarks;
   byId('record').textContent = chapter.recorded ? '記録を更新' : '結果を記録';
   byId('reset').disabled = !hasMarks && !chapter.recorded;
 }
 
 function updateFeedback(node, question) {
+  if (question.written) {
+    let message = '未回答';
+    let state = 'pending';
+    const showModel = hasKey(question) && isAnswered(question) && question.textChecked;
+    if (!hasKey(question)) message = '模範解答未設定';
+    else if (showModel) {
+      const correct = isCorrect(question);
+      message = correct ? '○ 正解' : '× 模範解答と不一致';
+      state = correct ? 'correct' : 'incorrect';
+    } else if (isAnswered(question)) message = '答え合わせ待ち';
+    node.className = 'feedback ' + state;
+    node.textContent = message;
+    if (showModel) node.append(el('span', 'written-model', '模範解答\n' + question.textKey.trim()));
+    return;
+  }
   let message = '';
   let state = 'pending';
   if (question.key.length < question.picks) {
@@ -433,6 +484,34 @@ function reviewButton(question, label, row) {
   return button;
 }
 
+function renderWrittenAnswer(area, question, label, onChange) {
+  const input = el('textarea', 'written-answer');
+  input.value = question.textAnswer ?? '';
+  input.placeholder = 'ここに回答を入力';
+  input.setAttribute('aria-label', `問題 ${label} の記述回答`);
+  const check = el('button', 'written-check', '答え合わせ');
+  check.type = 'button';
+
+  function updateCheck() {
+    check.disabled = !hasKey(question) || !isAnswered(question);
+  }
+
+  input.addEventListener('input', () => {
+    question.textAnswer = input.value;
+    question.textChecked = false;
+    updateCheck();
+    save();
+    onChange();
+  });
+  check.addEventListener('click', () => {
+    question.textChecked = true;
+    save();
+    onChange();
+  });
+  area.append(input, check);
+  updateCheck();
+}
+
 function renderAnswers() {
   const rows = chapter.questions.map((question, index) => {
     const row = el('div', 'row');
@@ -446,14 +525,19 @@ function renderAnswers() {
     const area = el('div', 'answer-area');
     const feedback = el('span', 'feedback');
     feedback.setAttribute('aria-live', 'polite');
-    const choices = markButtons(question, 'answer', () => {
+    function onAnswerChange() {
       byId('answer-status').textContent = '';
       updateFeedback(feedback, question);
       updateSummary();
-    });
-    const instruction = question.ordered ?
-      `${question.picks} 個を順番に選択` : `${question.picks} 個選択`;
-    area.append(el('div', 'detail', instruction), choices);
+    }
+    if (question.written) {
+      renderWrittenAnswer(area, question, label, onAnswerChange);
+    } else {
+      const choices = markButtons(question, 'answer', onAnswerChange);
+      const instruction = question.ordered ?
+        `${question.picks} 個を順番に選択` : `${question.picks} 個選択`;
+      area.append(el('div', 'detail', instruction), choices);
+    }
     row.append(meta, area, feedback);
     updateFeedback(feedback, question);
     return row;
@@ -536,8 +620,16 @@ function editor(question, index) {
     updateKeyStatus();
     save();
   });
-  fields.append(fieldLabel('表示する問題番号', label, index), optionsField, picksField,
-    fieldLabel('選択肢の表記', notationSelect, index), fieldLabel('採点方法', orderSelect, index));
+  const format = el('select');
+  for (const [value, name] of [['choice', '選択式'], ['written', '記述式']]) {
+    const option = el('option', '', name);
+    option.value = value;
+    format.append(option);
+  }
+  format.value = question.written ? 'written' : 'choice';
+  const choiceFields = [optionsField, picksField, fieldLabel('選択肢の表記', notationSelect, index),
+    fieldLabel('採点方法', orderSelect, index)];
+  fields.append(fieldLabel('表示する問題番号', label, index), fieldLabel('形式', format, index), ...choiceFields);
   const status = el('div', 'detail');
   status.setAttribute('aria-live', 'polite');
 
@@ -570,8 +662,29 @@ function editor(question, index) {
     keyButtons = replacement;
   }
 
-  row.append(fields, status, keyButtons);
+  const keyInput = el('textarea', 'written-key');
+  keyInput.value = question.textKey ?? '';
+  keyInput.placeholder = '模範解答を入力';
+  keyInput.addEventListener('input', () => {
+    question.textKey = keyInput.value;
+    question.textChecked = false;
+    save();
+  });
+  const writtenKey = fieldLabel('模範解答', keyInput, index);
+
+  function updateFormat() {
+    for (const field of [...choiceFields, status, keyButtons]) field.hidden = Boolean(question.written);
+    writtenKey.hidden = !question.written;
+  }
+
+  format.addEventListener('change', () => {
+    question.written = format.value === 'written';
+    updateFormat();
+    save();
+  });
+  row.append(fields, status, keyButtons, writtenKey);
   updateKeyStatus();
+  updateFormat();
   return row;
 }
 
@@ -676,10 +789,11 @@ function resultSnapshot() {
     ...score(chapter.questions),
     rows: chapter.questions.map((q, index) => ({
       number: labelOf(q, index),
-      answer: markText(q.answer, q) || '—',
-      key: q.key.length === q.picks ? markText(q.key, q) : '—',
-      verdict: q.key.length < q.picks ? '正解未設定' :
-        q.answer.length < q.picks ? '未回答' : isCorrect(q) ? '○ 正解' : '× 不正解',
+      answer: (q.written ? q.textAnswer?.trim() : markText(q.answer, q)) || '—',
+      key: hasKey(q) ? (q.written ? q.textKey.trim() : markText(q.key, q)) : '—',
+      verdict: !hasKey(q) ? '正解未設定' :
+        !isAnswered(q) ? '未回答' : isCorrect(q) ? '○ 正解' :
+          q.written ? '× 模範解答と不一致' : '× 不正解',
     })),
   };
 }
@@ -718,7 +832,7 @@ function renderHistory() {
 
 function recordResult(restart) {
   const { history, recorded, questions } = chapter;
-  const hasMarks = questions.some(q => q.answer.length > 0);
+  const hasMarks = questions.some(hasAnswer);
   if (!hasMarks && (!recorded || !restart)) return;
 
   if (hasMarks) {
@@ -726,7 +840,7 @@ function recordResult(restart) {
     chapter.history = recorded ? [...history.slice(0, -1), result] : [...history, result];
   }
   chapter.recorded = !restart;
-  if (restart) chapter.questions = questions.map(q => ({...q, answer: []}));
+  if (restart) chapter.questions = questions.map(q => ({...q, answer: [], textAnswer: '', textChecked: false}));
 
   if (!save()) {
     Object.assign(chapter, {history, recorded, questions});
