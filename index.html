@@ -1,0 +1,884 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>マークシート</title>
+<style>
+:root {
+  color-scheme: light;
+  font-family: "Yu Gothic UI", "Hiragino Sans", Meiryo, system-ui, sans-serif;
+  color: #172b30;
+  background: #eef4f3;
+  --accent: #176452;
+  --muted: #486267;
+  --line: #d6e3e0;
+}
+*, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 1020px; padding: 32px 24px 48px; margin: auto; }
+header { background: #143c36; color: #fff; padding: clamp(20px, 4vw, 36px); border-radius: 20px; }
+h1 { font-size: clamp(1.7rem, 5vw, 2.5rem); margin: 0 0 8px; letter-spacing: .04em; }
+h2 { font-size: 1.15rem; margin: 0 0 10px; }
+#answer-heading { overflow-wrap: anywhere; }
+.sheet-title { margin-bottom: 12px; }
+#sheet-title { width: min(100%, 28rem); }
+p { margin: 0; line-height: 1.6; }
+header p { color: #d2e9e2; }
+nav, .form-row, .choices, .summary, .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+nav { margin: 18px 0; }
+button, input, select { font: inherit; }
+button, select, input[type="text"], input[type="number"] {
+  border: 1px solid #90aca6;
+  border-radius: 9px;
+  background: white;
+  color: inherit;
+  min-height: 42px;
+  padding: 8px 12px;
+}
+button { cursor: pointer; font-weight: 700; }
+button:hover:not(:disabled) { background: #e6f1ee; }
+button:disabled { opacity: .55; cursor: default; }
+button.active, button.primary { color: white; background: var(--accent); border-color: var(--accent); }
+button.active:hover, button.primary:hover:not(:disabled) { background: #104c3e; }
+:focus-visible { outline: 3px solid #2b8270; outline-offset: 3px; }
+.panel, .rows { border: 1px solid var(--line); border-radius: 16px; background: white; }
+.panel { padding: 18px 20px; margin-bottom: 14px; }
+.toolbar { justify-content: space-between; }
+.hint, .detail, .field { color: var(--muted); font-size: .9rem; }
+.form-row { align-items: end; }
+.field { display: grid; gap: 5px; font-weight: 700; }
+input[type="number"] { width: 7.2rem; }
+input[type="text"] { width: 10rem; max-width: 100%; }
+.rows { overflow: hidden; }
+.row { display: grid; grid-template-columns: minmax(75px, 120px) minmax(0, 1fr) minmax(130px, 180px); gap: 14px; padding: 14px 20px; align-items: center; }
+.row + .row, .edit-row + .edit-row { border-top: 1px solid var(--line); }
+.number { font-size: 1.1rem; font-weight: 800; overflow-wrap: anywhere; }
+.question-meta { display: grid; justify-items: start; gap: 5px; min-width: 0; }
+button.review-mark {
+  min-height: 32px;
+  padding: 3px 7px;
+  color: var(--muted);
+  font-size: .85rem;
+  white-space: nowrap;
+}
+button.review-mark[aria-pressed="true"] {
+  color: #714806;
+  background: #fff0bf;
+  border-color: #ad7b24;
+}
+.row.is-important { box-shadow: inset 3px 0 #ad7b24; }
+.answer-area .detail { margin-bottom: 5px; }
+.written-answer, .written-key {
+  display: block;
+  width: 100%;
+  max-width: 42rem;
+  min-height: 5rem;
+  padding: 8px 10px;
+  border: 1px solid #90aca6;
+  border-radius: 9px;
+  color: inherit;
+  font: inherit;
+  resize: vertical;
+}
+.written-check { margin-top: 8px; }
+.written-model { display: block; margin-top: 6px; white-space: pre-line; color: var(--muted); }
+.history-table td { white-space: pre-line; }
+.choices { gap: 7px; }
+button.bubble {
+  min-width: 44px;
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 5px 9px;
+  color: var(--accent);
+  background: #f7fbfa;
+}
+button.bubble[aria-pressed="true"] { background: var(--accent); color: white; border-color: var(--accent); }
+button.bubble.has-order { position: relative; }
+.order-badge {
+  position: absolute;
+  inset: -4px -3px auto auto;
+  min-width: 1.24rem;
+  padding: 0 3px;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: white;
+  color: var(--accent);
+  font-size: .75rem;
+  line-height: 1.15rem;
+}
+.sequence { flex-basis: 100%; margin: 2px 0 0; overflow-wrap: anywhere; }
+.feedback { font-size: .9rem; font-weight: 700; overflow-wrap: anywhere; }
+.feedback.correct { color: #176452; }
+.feedback.incorrect { color: #a42726; }
+.feedback.pending { color: var(--muted); font-weight: 500; }
+.edit-row { padding: 15px 20px; }
+.edit-row .detail { margin: 10px 0 6px; }
+.summary { gap: 8px 16px; font-size: .95rem; font-weight: 700; }
+.summary span { white-space: nowrap; }
+#config-note, #count-status { margin-top: 8px; }
+.chapter-bar { margin: 14px 0; }
+.chapter-bar .field { min-width: 0; flex: 1 1 220px; }
+.chapter-bar select { width: 100%; }
+.answer-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+#answer-status, #storage-error { margin-top: 8px; }
+#storage-error { color: #a42726; }
+.history-item { padding: 14px 20px; }
+.history-item + .history-item { border-top: 1px solid var(--line); }
+.history-item summary { cursor: pointer; font-weight: 700; overflow-wrap: anywhere; }
+.history-table { width: 100%; margin-top: 10px; border-collapse: collapse; table-layout: fixed; }
+.history-table th, .history-table td {
+  text-align: left; padding: 7px 6px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere;
+}
+.history-table td { font-size: .9rem; }
+.history-table th { font-size: .9rem; color: var(--muted); }
+.history-table th:last-child { width: 28%; }
+@media (max-width: 600px) {
+  main { padding: 15px 10px 28px; }
+  .row { grid-template-columns: minmax(68px, 25%) minmax(0, 1fr); gap: 6px 10px; padding: 12px; }
+  .feedback { grid-column: 2; }
+  .panel, .edit-row { padding: 12px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>マークシート</h1>
+    <p>選択肢をマークして、その場で答え合わせ。</p>
+  </header>
+  <div class="panel chapter-bar form-row">
+    <label class="field">章・回答用紙
+      <select id="chapter-select"></select>
+    </label>
+    <button id="new-chapter" type="button">章を追加</button>
+  </div>
+  <p id="storage-error" role="alert" hidden></p>
+  <nav aria-label="画面の切り替え">
+    <button id="answer-tab" type="button" aria-controls="answer" aria-pressed="true" class="active">回答する</button>
+    <button id="settings-tab" type="button" aria-controls="settings" aria-pressed="false">問題を設定</button>
+    <button id="history-tab" type="button" aria-controls="history" aria-pressed="false">結果の履歴</button>
+  </nav>
+  <section id="answer" aria-label="回答">
+    <div class="panel toolbar">
+      <div>
+        <h2 id="answer-heading">回答用紙</h2>
+        <div class="summary" id="summary" aria-live="polite"></div>
+        <p id="answer-status" class="hint" role="status"></p>
+      </div>
+      <div class="answer-actions">
+        <button id="record" type="button">結果を記録</button>
+        <button id="reset" class="primary" type="button">記録して解き直す</button>
+      </div>
+    </div>
+    <div id="answer-rows" class="rows"></div>
+  </section>
+  <section id="settings" aria-label="問題の設定" hidden>
+    <div class="panel">
+      <h2>問題設定</h2>
+      <label class="field sheet-title">
+        回答用紙のタイトル
+        <input id="sheet-title" type="text" maxlength="100" placeholder="例：CCNA 第1章・確認問題">
+      </label>
+      <form id="count-form" class="form-row">
+        <label class="field">問題数 <input id="count" type="number" min="1" max="200" required inputmode="numeric"></label>
+        <button type="submit">問題数を反映</button>
+        <label class="field">章の選択肢の表記
+          <select id="chapter-notation"></select>
+        </label>
+      </form>
+      <p id="count-status" class="hint" role="status"></p>
+      <p id="config-note" class="hint">問題ごとに「選択式」か「記述式」を選び、正解を設定してください。</p>
+      <p id="storage-note" class="hint">章ごとの設定・回答・履歴は、このブラウザに保存されます。</p>
+    </div>
+    <div id="settings-rows" class="rows"></div>
+  </section>
+  <section id="history" aria-label="結果の履歴" hidden>
+    <div class="panel">
+      <h2 id="history-heading">結果の履歴</h2>
+      <p id="history-summary" class="hint"></p>
+    </div>
+    <div id="history-rows" class="rows" hidden></div>
+  </section>
+</main>
+<script>
+'use strict';
+const storageKey = 'answer-mark-sheet-chapters-v1';
+const legacyQuestionsKey = 'answer-mark-sheet-v1';
+const legacyTitleKey = 'answer-mark-sheet-title-v1';
+const letters = 'ABCDEFGHIJKL';
+const notations = [
+  ['upper', '大文字（A・B・C）'],
+  ['lower', '小文字（a・b・c）'],
+  ['number', '数字（1・2・3）'],
+];
+const byId = id => document.getElementById(id);
+
+function newQuestion(index) {
+  return { label: String(index + 1), options: 4, picks: 1, key: [], answer: [] };
+}
+
+function validQuestions(list) {
+  return Array.isArray(list) && list.length >= 1 && list.length <= 200 &&
+    list.every(q => q && typeof q.label === 'string' &&
+      Number.isInteger(q.options) && q.options >= 2 && q.options <= letters.length &&
+      Number.isInteger(q.picks) && q.picks >= 1 && q.picks <= q.options &&
+      [q.key, q.answer].every(values => Array.isArray(values) && values.length <= q.picks &&
+        new Set(values).size === values.length &&
+        values.every(i => Number.isInteger(i) && i >= 0 && i < q.options)));
+}
+
+function newChapter(title) {
+  return { title, questions: Array.from({length: 20}, (_, index) => newQuestion(index)),
+    history: [], recorded: false };
+}
+
+function readState() {
+  const first = newChapter('第1章');
+  try {
+    const saved = JSON.parse(localStorage.getItem(storageKey));
+    if (saved && Array.isArray(saved.chapters) && saved.chapters.length &&
+        saved.chapters.every(item => item && typeof item.title === 'string' &&
+          validQuestions(item.questions) && Array.isArray(item.history) &&
+          typeof item.recorded === 'boolean') &&
+        Number.isInteger(saved.active) && saved.active >= 0 && saved.active < saved.chapters.length) {
+      return saved;
+    }
+    const oldQuestions = JSON.parse(localStorage.getItem(legacyQuestionsKey));
+    if (validQuestions(oldQuestions)) first.questions = oldQuestions;
+    const oldTitle = localStorage.getItem(legacyTitleKey);
+    if (oldTitle?.trim()) first.title = oldTitle.slice(0, 100);
+  } catch {}
+  return { active: 0, chapters: [first] };
+}
+
+const state = readState();
+let chapter = state.chapters[state.active];
+let currentMode = 'answer';
+const titleInput = byId('sheet-title');
+const chapterSelect = byId('chapter-select');
+const chapterNotation = byId('chapter-notation');
+const countInput = byId('count');
+const countStatus = byId('count-status');
+
+function chapterTitle(item, index) {
+  return item.title.trim() || `第${index + 1}章`;
+}
+
+function updateTitles() {
+  const title = chapterTitle(chapter, state.active);
+  byId('answer-heading').textContent = title;
+  byId('history-heading').textContent = title + 'の結果';
+  document.title = title + ' | マークシート';
+  chapterSelect.options[state.active].textContent = title;
+}
+
+function renderChapters() {
+  chapterSelect.replaceChildren(...state.chapters.map((item, index) =>
+    el('option', '', chapterTitle(item, index))));
+  chapterSelect.selectedIndex = state.active;
+  updateTitles();
+}
+
+titleInput.addEventListener('input', () => {
+  chapter.title = titleInput.value;
+  updateTitles();
+  save();
+});
+
+function save() {
+  const warning = byId('storage-error');
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+    warning.hidden = true;
+    return true;
+  } catch {
+    warning.textContent = 'このブラウザに保存できませんでした。ブラウザの保存設定や空き容量を確認してください。';
+    warning.hidden = false;
+    return false;
+  }
+}
+
+function labelOf(question, index) {
+  return question.label.trim() || String(index + 1);
+}
+
+function el(tag, className, content) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (content !== undefined) node.textContent = content;
+  return node;
+}
+
+function notationOf(question) {
+  return question.notation || chapter.notation || 'upper';
+}
+
+function choiceLabel(index, notation) {
+  if (notation === 'number') return String(index + 1);
+  if (notation === 'lower') return letters[index].toLowerCase();
+  return letters[index];
+}
+
+function setNotationOptions(select, includeChapterDefault = false) {
+  const choices = includeChapterDefault ? [['', '章の設定に従う'], ...notations] : notations;
+  select.replaceChildren(...choices.map(([value, label]) => {
+    const option = el('option', '', label);
+    option.value = value;
+    return option;
+  }));
+}
+
+function markButtons(question, field, onChange) {
+  const group = el('div', 'choices');
+  const sequence = question.ordered ? el('p', 'detail sequence') : null;
+  const buttons = Array.from({length: question.options}, (_, index) => {
+    const label = choiceLabel(index, notationOf(question));
+    const button = el('button', 'bubble', label);
+    button.type = 'button';
+    button.addEventListener('click', () => {
+      const values = question[field];
+      if (values.includes(index)) {
+        question[field] = values.filter(value => value !== index);
+      } else if (question.picks === 1) {
+        question[field] = [index];
+      } else if (values.length < question.picks) {
+        question[field] = [...values, index];
+      }
+      refresh();
+      save();
+      onChange();
+    });
+    group.append(button);
+    return button;
+  });
+  if (sequence) group.append(sequence);
+
+  function refresh() {
+    const values = question[field];
+    buttons.forEach((button, index) => {
+      const position = values.indexOf(index) + 1;
+      const pressed = position > 0;
+      button.setAttribute('aria-pressed', pressed);
+      button.setAttribute('aria-disabled', question.picks > 1 && values.length === question.picks && !pressed);
+      if (!sequence) return;
+      const label = choiceLabel(index, notationOf(question));
+      button.textContent = label;
+      button.classList.toggle('has-order', pressed);
+      button.setAttribute('aria-label', pressed ? `${label}、${position} 番目` : label);
+      if (pressed) {
+        const badge = el('span', 'order-badge', String(position));
+        badge.setAttribute('aria-hidden', 'true');
+        button.append(badge);
+      }
+    });
+    if (sequence) sequence.textContent = `選択順 ${markText(values, question) || '—'}`;
+  }
+
+  refresh();
+  return group;
+}
+
+function hasAnswer(question) {
+  return question.written ? Boolean(question.textAnswer?.trim()) : question.answer.length > 0;
+}
+
+function isAnswered(question) {
+  return question.written ? hasAnswer(question) : question.answer.length === question.picks;
+}
+
+function hasKey(question) {
+  return question.written ? Boolean(question.textKey?.trim()) : question.key.length === question.picks;
+}
+
+function normalizeWritten(text) {
+  return text.normalize('NFKC').trim().toLowerCase()
+    .replace(/[〜～~–—−]/g, '-')
+    .replace(/[、，]/g, ',')
+    .replace(/\s*([,:-])\s*/g, '$1')
+    .replace(/\s+/g, ' ');
+}
+
+function isCorrect(question) {
+  if (!hasKey(question) || !isAnswered(question)) return false;
+  if (question.written) return normalizeWritten(question.textAnswer) === normalizeWritten(question.textKey);
+  if (question.ordered) return question.answer.every((value, index) => value === question.key[index]);
+  return question.answer.every(value => question.key.includes(value));
+}
+
+function score(questions, checkedOnly = false) {
+  return {
+    answered: questions.filter(isAnswered).length,
+    withKey: questions.filter(hasKey).length,
+    correct: questions.filter(q => (!checkedOnly || !q.written || q.textChecked) && isCorrect(q)).length,
+  };
+}
+
+function updateSummary() {
+  const { answered, withKey, correct } = score(chapter.questions, true);
+  byId('summary').replaceChildren(
+    el('span', '', `回答済み ${answered} / ${chapter.questions.length} 問`),
+    el('span', '', `正解 ${correct} 問`),
+    el('span', '', `正解設定済み ${withKey} 問`),
+  );
+  const hasMarks = chapter.questions.some(hasAnswer);
+  byId('record').disabled = !hasMarks;
+  byId('record').textContent = chapter.recorded ? '記録を更新' : '結果を記録';
+  byId('reset').disabled = !hasMarks && !chapter.recorded;
+}
+
+function updateFeedback(node, question) {
+  if (question.written) {
+    let message = '未回答';
+    let state = 'pending';
+    const showModel = hasKey(question) && isAnswered(question) && question.textChecked;
+    if (!hasKey(question)) message = '模範解答未設定';
+    else if (showModel) {
+      const correct = isCorrect(question);
+      message = correct ? '○ 正解' : '× 模範解答と不一致';
+      state = correct ? 'correct' : 'incorrect';
+    } else if (isAnswered(question)) message = '答え合わせ待ち';
+    node.className = 'feedback ' + state;
+    node.textContent = message;
+    if (showModel) node.append(el('span', 'written-model', '模範解答\n' + question.textKey.trim()));
+    return;
+  }
+  let message = '';
+  let state = 'pending';
+  if (question.key.length < question.picks) {
+    message = '正解未設定';
+  } else if (question.answer.length < question.picks) {
+    message = question.answer.length ? `あと ${question.picks - question.answer.length} 個選択` : '未回答';
+  } else if (isCorrect(question)) {
+    message = '○ 正解';
+    state = 'correct';
+  } else {
+    const key = markText(question.key, question);
+    message = `× 不正解（正解 ${key}）`;
+    state = 'incorrect';
+  }
+  node.className = 'feedback ' + state;
+  node.textContent = message;
+}
+
+function reviewButton(question, label, row) {
+  const button = el('button', 'review-mark');
+  button.type = 'button';
+  button.setAttribute('aria-label', `問題 ${label} の重要マーク`);
+
+  function update() {
+    const marked = question.important === true;
+    button.textContent = marked ? '★ 重要' : '☆ 重要';
+    button.setAttribute('aria-pressed', marked);
+    row.classList.toggle('is-important', marked);
+  }
+
+  button.addEventListener('click', () => {
+    const previous = question.important === true;
+    question.important = !previous;
+    if (!save()) question.important = previous;
+    update();
+  });
+  update();
+  return button;
+}
+
+function renderWrittenAnswer(area, question, label, onChange) {
+  const input = el('textarea', 'written-answer');
+  input.value = question.textAnswer ?? '';
+  input.placeholder = 'ここに回答を入力';
+  input.setAttribute('aria-label', `問題 ${label} の記述回答`);
+  const check = el('button', 'written-check', '答え合わせ');
+  check.type = 'button';
+
+  function updateCheck() {
+    check.disabled = !hasKey(question) || !isAnswered(question);
+  }
+
+  input.addEventListener('input', () => {
+    question.textAnswer = input.value;
+    question.textChecked = false;
+    updateCheck();
+    save();
+    onChange();
+  });
+  check.addEventListener('click', () => {
+    question.textChecked = true;
+    save();
+    onChange();
+  });
+  area.append(input, check);
+  updateCheck();
+}
+
+function renderAnswers() {
+  const rows = chapter.questions.map((question, index) => {
+    const row = el('div', 'row');
+    const label = labelOf(question, index);
+    const number = el('span', 'number', label);
+    const meta = el('div', 'question-meta');
+    meta.append(number, reviewButton(question, label, row));
+    number.id = 'question-label-' + index;
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-labelledby', number.id);
+    const area = el('div', 'answer-area');
+    const feedback = el('span', 'feedback');
+    feedback.setAttribute('aria-live', 'polite');
+    function onAnswerChange() {
+      byId('answer-status').textContent = '';
+      updateFeedback(feedback, question);
+      updateSummary();
+    }
+    if (question.written) {
+      renderWrittenAnswer(area, question, label, onAnswerChange);
+    } else {
+      const choices = markButtons(question, 'answer', onAnswerChange);
+      const instruction = question.ordered ?
+        `${question.picks} 個を順番に選択` : `${question.picks} 個選択`;
+      area.append(el('div', 'detail', instruction), choices);
+    }
+    row.append(meta, area, feedback);
+    updateFeedback(feedback, question);
+    return row;
+  });
+  byId('answer-rows').replaceChildren(...rows);
+  updateSummary();
+}
+
+function fieldLabel(text, input, index) {
+  input.setAttribute('aria-label', `${index + 1} 行目の${text}`);
+  const label = el('label', 'field', text);
+  label.append(input);
+  return label;
+}
+
+function numberField(text, value, min, max, index, onChange) {
+  const input = el('input');
+  input.type = 'number';
+  input.inputMode = 'numeric';
+  input.min = min;
+  input.max = max;
+  input.required = true;
+  input.defaultValue = value;
+  input.addEventListener('change', () => {
+    if (!input.checkValidity()) {
+      input.value = input.defaultValue;
+      return;
+    }
+    input.defaultValue = input.value;
+    onChange(input.valueAsNumber);
+  });
+  return fieldLabel(text, input, index);
+}
+
+function updateLimits(question, options, picks) {
+  question.options = options;
+  question.picks = picks;
+  question.key = question.key.filter(index => index < options).slice(0, picks);
+  question.answer = question.answer.filter(index => index < options).slice(0, picks);
+  save();
+}
+
+function editor(question, index) {
+  const row = el('div', 'edit-row');
+  const fields = el('div', 'form-row');
+  const label = el('input');
+  label.type = 'text';
+  label.maxLength = 24;
+  label.value = question.label;
+  label.placeholder = String(index + 1);
+  label.addEventListener('input', () => {
+    question.label = label.value;
+    save();
+  });
+  const optionsField = numberField('選択肢数', question.options, 2, letters.length, index, options => {
+    applyLimits(options, Math.min(question.picks, options));
+  });
+  const picksField = numberField('選ぶ数', question.picks, 1, question.options, index, picks => {
+    applyLimits(question.options, picks);
+  });
+  const picksInput = picksField.querySelector('input');
+  const notationSelect = el('select');
+  setNotationOptions(notationSelect, true);
+  notationSelect.value = question.notation || '';
+  notationSelect.addEventListener('change', () => {
+    question.notation = notationSelect.value;
+    refreshKeyButtons();
+    save();
+  });
+  const orderSelect = el('select');
+  for (const [value, name] of [['any', '順不同'], ['ordered', '順番どおり']]) {
+    const option = el('option', '', name);
+    option.value = value;
+    orderSelect.append(option);
+  }
+  orderSelect.value = question.ordered ? 'ordered' : 'any';
+  orderSelect.addEventListener('change', () => {
+    question.ordered = orderSelect.value === 'ordered';
+    refreshKeyButtons();
+    updateKeyStatus();
+    save();
+  });
+  const format = el('select');
+  for (const [value, name] of [['choice', '選択式'], ['written', '記述式']]) {
+    const option = el('option', '', name);
+    option.value = value;
+    format.append(option);
+  }
+  format.value = question.written ? 'written' : 'choice';
+  const choiceFields = [optionsField, picksField, fieldLabel('選択肢の表記', notationSelect, index),
+    fieldLabel('採点方法', orderSelect, index)];
+  fields.append(fieldLabel('表示する問題番号', label, index), fieldLabel('形式', format, index), ...choiceFields);
+  const status = el('div', 'detail');
+  status.setAttribute('aria-live', 'polite');
+
+  function updateKeyStatus() {
+    const instruction = question.ordered ? '正解を順番に選択' : '正解マーク';
+    status.textContent = `${instruction}（${question.key.length} / ${question.picks} 個設定）`;
+  }
+
+  function renderKeyButtons() {
+    const buttons = markButtons(question, 'key', updateKeyStatus);
+    buttons.setAttribute('role', 'group');
+    buttons.setAttribute('aria-label', `${index + 1} 行目の正解マーク`);
+    return buttons;
+  }
+
+  let keyButtons = renderKeyButtons();
+  function applyLimits(options, picks) {
+    if (question.options === options && question.picks === picks) return;
+    updateLimits(question, options, picks);
+    picksInput.max = options;
+    picksInput.defaultValue = picks;
+    picksInput.value = picks;
+    refreshKeyButtons();
+    updateKeyStatus();
+  }
+
+  function refreshKeyButtons() {
+    const replacement = renderKeyButtons();
+    keyButtons.replaceWith(replacement);
+    keyButtons = replacement;
+  }
+
+  const keyInput = el('textarea', 'written-key');
+  keyInput.value = question.textKey ?? '';
+  keyInput.placeholder = '模範解答を入力';
+  keyInput.addEventListener('input', () => {
+    question.textKey = keyInput.value;
+    question.textChecked = false;
+    save();
+  });
+  const writtenKey = fieldLabel('模範解答', keyInput, index);
+
+  function updateFormat() {
+    for (const field of [...choiceFields, status, keyButtons]) field.hidden = Boolean(question.written);
+    writtenKey.hidden = !question.written;
+  }
+
+  format.addEventListener('change', () => {
+    question.written = format.value === 'written';
+    updateFormat();
+    save();
+  });
+  row.append(fields, status, keyButtons, writtenKey);
+  updateKeyStatus();
+  updateFormat();
+  return row;
+}
+
+function renderSettings() {
+  titleInput.value = chapter.title;
+  chapterNotation.value = chapter.notation || 'upper';
+  countInput.value = chapter.questions.length;
+  updateCountStatus();
+  renderQuestionSettings();
+}
+
+function renderQuestionSettings() {
+  byId('settings-rows').replaceChildren(...chapter.questions.map(editor));
+}
+
+setNotationOptions(chapterNotation);
+chapterNotation.addEventListener('change', () => {
+  chapter.notation = chapterNotation.value;
+  renderQuestionSettings();
+  save();
+});
+
+function show(mode) {
+  currentMode = mode;
+  byId('answer-status').textContent = '';
+  if (mode === 'settings') renderSettings();
+  else if (mode === 'history') renderHistory();
+  else renderAnswers();
+  for (const id of ['answer', 'settings', 'history']) {
+    const active = mode === id;
+    byId(id).hidden = !active;
+    byId(id + '-tab').classList.toggle('active', active);
+    byId(id + '-tab').setAttribute('aria-pressed', active);
+  }
+}
+
+function updateCountStatus() {
+  const current = chapter.questions.length;
+  const requested = countInput.valueAsNumber;
+  let message = `現在の問題数 ${current} 問`;
+  if (!countInput.validity.valid) {
+    message += '。1〜200の整数を入力してください。';
+  } else if (requested < current) {
+    message += '。減らすには「問題数を反映」を押してください。';
+  } else if (requested > current) {
+    message += '。入力欄を離れると追加されます。';
+  }
+  countStatus.textContent = message;
+}
+
+function resizeQuestions(count) {
+  const previous = chapter.questions;
+  if (count === previous.length) return;
+  chapter.questions = Array.from({length: count}, (_, index) => previous[index] ?? newQuestion(index));
+  if (!save()) {
+    chapter.questions = previous;
+    countInput.value = previous.length;
+    updateCountStatus();
+    return;
+  }
+  updateCountStatus();
+  if (count > previous.length) {
+    const addedRows = chapter.questions.slice(previous.length).map((question, index) =>
+      editor(question, previous.length + index));
+    byId('settings-rows').append(...addedRows);
+    countStatus.textContent += `（${previous.length + 1}〜${count} 行目を追加しました）`;
+  } else {
+    renderQuestionSettings();
+  }
+}
+
+countInput.addEventListener('input', updateCountStatus);
+countInput.addEventListener('change', () => {
+  if (countInput.validity.valid && countInput.valueAsNumber > chapter.questions.length) {
+    resizeQuestions(countInput.valueAsNumber);
+  } else {
+    updateCountStatus();
+  }
+});
+
+byId('count-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (!countInput.checkValidity()) return;
+  const count = countInput.valueAsNumber;
+  if (count < chapter.questions.length && !confirm(`${count + 1} 行目以降の設定と回答を削除しますか？`)) {
+    countInput.value = chapter.questions.length;
+    updateCountStatus();
+    return;
+  }
+  resizeQuestions(count);
+});
+
+function markText(values, question) {
+  const indices = question.ordered ? values : [...values].sort((a, b) => a - b);
+  const notation = notationOf(question);
+  return indices.map(index => choiceLabel(index, notation)).join(question.ordered ? ' → ' : '・');
+}
+
+function resultSnapshot() {
+  return {
+    at: new Date().toISOString(),
+    ...score(chapter.questions),
+    rows: chapter.questions.map((q, index) => ({
+      number: labelOf(q, index),
+      answer: (q.written ? q.textAnswer?.trim() : markText(q.answer, q)) || '—',
+      key: hasKey(q) ? (q.written ? q.textKey.trim() : markText(q.key, q)) : '—',
+      verdict: !hasKey(q) ? '正解未設定' :
+        !isAnswered(q) ? '未回答' : isCorrect(q) ? '○ 正解' :
+          q.written ? '× 模範解答と不一致' : '× 不正解',
+    })),
+  };
+}
+
+function renderHistory() {
+  const { history } = chapter;
+  byId('history-summary').textContent = history.length ?
+    `全 ${history.length} 回。各回を開くと問題ごとの回答と正解を確認できます。` :
+    'まだ記録がありません。回答画面から結果を記録できます。';
+  byId('history-rows').hidden = history.length === 0;
+  const items = history.map((result, index) => {
+    const item = el('details', 'history-item');
+    const date = new Date(result.at).toLocaleString('ja-JP', { dateStyle: 'short', timeStyle: 'short' });
+    const grade = result.withKey ? `正解 ${result.correct} / ${result.withKey} 問` : '採点対象なし';
+    item.append(el('summary', '', `第${index + 1}回 · ${date} · ${grade}`),
+      el('p', 'hint', `回答済み ${result.answered} / ${result.rows.length} 問`));
+    const table = el('table', 'history-table');
+    const head = table.createTHead().insertRow();
+    for (const label of ['問題番号', '回答', '正解', '結果']) {
+      const cell = el('th', '', label);
+      cell.scope = 'col';
+      head.append(cell);
+    }
+    const body = table.createTBody();
+    for (const entry of result.rows) {
+      const row = body.insertRow();
+      for (const value of [entry.number, entry.answer, entry.key, entry.verdict]) {
+        row.append(el('td', '', value));
+      }
+    }
+    item.append(table);
+    return item;
+  });
+  byId('history-rows').replaceChildren(...items.reverse());
+}
+
+function recordResult(restart) {
+  const { history, recorded, questions } = chapter;
+  const hasMarks = questions.some(hasAnswer);
+  if (!hasMarks && (!recorded || !restart)) return;
+
+  if (hasMarks) {
+    const result = resultSnapshot();
+    chapter.history = recorded ? [...history.slice(0, -1), result] : [...history, result];
+  }
+  chapter.recorded = !restart;
+  if (restart) chapter.questions = questions.map(q => ({...q, answer: [], textAnswer: '', textChecked: false}));
+
+  if (!save()) {
+    Object.assign(chapter, {history, recorded, questions});
+    return;
+  }
+  if (restart) renderAnswers();
+  else updateSummary();
+  const attempt = chapter.history.length;
+  byId('answer-status').textContent = restart ?
+    `第${attempt}回の結果を履歴に残し、第${attempt + 1}回を開始しました。` :
+    `第${attempt}回の結果を記録しました。`;
+}
+
+function selectChapter(index, mode) {
+  state.active = index;
+  chapter = state.chapters[index];
+  renderChapters();
+  save();
+  show(mode);
+}
+
+chapterSelect.addEventListener('change', () => selectChapter(chapterSelect.selectedIndex, currentMode));
+byId('new-chapter').addEventListener('click', () => {
+  const index = state.chapters.length;
+  state.chapters.push(newChapter(`第${index + 1}章`));
+  selectChapter(index, 'settings');
+  titleInput.focus();
+  titleInput.select();
+});
+byId('record').addEventListener('click', () => recordResult(false));
+byId('reset').addEventListener('click', () => {
+  if (confirm('現在の結果を履歴に残し、この章の回答をリセットしますか？')) recordResult(true);
+});
+byId('answer-tab').addEventListener('click', () => show('answer'));
+byId('settings-tab').addEventListener('click', () => show('settings'));
+byId('history-tab').addEventListener('click', () => show('history'));
+renderChapters();
+show('answer');
+</script>
+</body>
+</html>
